@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Non-Circular Fibers — 3D Interface Tractions &amp; Damage Viewer</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <link rel="stylesheet" href="viewer_style.css">
+</head>
+<body>
+
+  <header id="app-header">
+    <div class="header-left">
+      <h1>
+        Non-Circular Fiber Unit Cells — 3D Interface Tractions &amp; QUADS Damage
+        <span class="badge" id="badge-model">Tril_Tria_Z_P0_5</span>
+        <span class="badge" id="badge-status">Loading...</span>
+        <a class="nav-link" href="circular.html">Circular Suite (32) ↗</a>
+        <a class="nav-link" href="index.html">Overview</a>
+      </h1>
+      <p>Full 3D matrix-side interfacial tractions and virtual debonding onset across 64 trilobal &amp; rounded triangular RVE models (<i>V<sub>f</sub></i> = 68%, <i>L</i> = 500 &mu;m)</p>
+    </div>
+    <div class="metrics-bar">
+      <div class="metric-card">
+        <div class="val" id="metric-macro-stress">0.0 MPa</div>
+        <div class="lbl">Macro Stress &sigma;<sub>11</sub></div>
+      </div>
+      <div class="metric-card">
+        <div class="val" id="metric-peak-stress">—</div>
+        <div class="lbl" id="metric-peak-lbl">Peak Load</div>
+      </div>
+      <div class="metric-card">
+        <div class="val" id="metric-max-ts">0.0 MPa</div>
+        <div class="lbl">Max Shear &tau;<sub>s</sub></div>
+      </div>
+      <div class="metric-card">
+        <div class="val" id="metric-max-tn">0.0 MPa</div>
+        <div class="lbl">Max Peeling t<sub>n</sub></div>
+      </div>
+      <div class="metric-card">
+        <div class="val highlight" id="metric-yield-area">0.0%</div>
+        <div class="lbl">QUADS &ge; 1 Area</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar-row" id="toolbar-models">
+    <div class="control-group">
+      <label class="control-label">Architecture:</label>
+      <div class="btn-group" id="arch-btn-group">
+        <button data-arch="Tril_Tria" class="active" onclick="setArchitecture('Tril_Tria')">Trilobal Triangular</button>
+        <button data-arch="Tril_Hexa" onclick="setArchitecture('Tril_Hexa')">Trilobal Hexagonal</button>
+        <button data-arch="Tria_Tria" onclick="setArchitecture('Tria_Tria')">Triangular Triangular</button>
+        <button data-arch="Tria_Hexa" onclick="setArchitecture('Tria_Hexa')">Triangular Hexagonal</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label class="control-label">Dir.:</label>
+      <div class="btn-group" id="config-btn-group">
+        <button data-config="Y" onclick="setConfig('Y')">Config Y</button>
+        <button data-config="Z" class="active" onclick="setConfig('Z')">Config Z</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label class="control-label">Misalignment &phi;<sub>0</sub>:</label>
+      <div class="btn-group" id="phi-btn-group">
+        <button data-phi="0.5" class="active" onclick="setPhi(0.5)">0.5&deg;</button>
+        <button data-phi="1.0" onclick="setPhi(1.0)">1.0&deg;</button>
+        <button data-phi="1.5" onclick="setPhi(1.5)">1.5&deg;</button>
+        <button data-phi="2.0" onclick="setPhi(2.0)">2.0&deg;</button>
+        <button data-phi="2.5" onclick="setPhi(2.5)">2.5&deg;</button>
+        <button data-phi="3.0" onclick="setPhi(3.0)">3.0&deg;</button>
+        <button data-phi="5.0" onclick="setPhi(5.0)">5.0&deg;</button>
+        <button data-phi="10.0" onclick="setPhi(10.0)">10.0&deg;</button>
+      </div>
+    </div>
+
+    <div class="control-group" style="margin-left: auto;">
+      <label class="control-label">Memory:</label>
+      <button id="btn-damage-mode" class="active" onclick="toggleDamageMode()">Irreversible (Active)</button>
+      <label class="control-label" style="margin-left: 6px;">Field:</label>
+      <select id="field-select" onchange="onFieldChange(this.value)">
+        <option value="d_init" selected>QUADS Damage Index d_init (Onset &ge; 1.0)</option>
+        <option value="yield_zone">Debond / Yield Zone (QUADS &ge; 1.0)</option>
+        <option value="tn">Normal Traction t_n [MPa] (Peeling &gt; 0)</option>
+        <option value="ts">Resultant Shear Traction &tau;_s [MPa]</option>
+        <option value="ts_max">Peak Shear History &tau;_s,max [MPa]</option>
+        <option value="tlong">Longitudinal Axial Shear &tau;_long [MPa]</option>
+        <option value="tcirc">Circumferential Shear &tau;_circ [MPa]</option>
+        <option value="tmag">Total Traction Magnitude |t| [MPa]</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="player-bar">
+    <div class="control-group">
+      <div class="btn-group">
+        <button onclick="stepIncrement(-1)" title="Step Backward">&#9198;</button>
+        <button id="btn-play" onclick="togglePlay()" style="min-width: 68px; font-weight:700;">&#9654; Play</button>
+        <button onclick="stepIncrement(1)" title="Step Forward">&#9197;</button>
+        <button onclick="jumpToPeak()" title="Jump to Peak Compressive Load">Peak</button>
+      </div>
+    </div>
+
+    <div class="slider-container">
+      <span class="control-label">Increment:</span>
+      <input type="range" id="inc-slider" min="0" max="25" value="0" oninput="onSliderInput(this.value)">
+      <div class="inc-bubble" id="inc-display">Inc 0</div>
+    </div>
+
+    <div class="control-group" style="margin-left: auto;">
+      <span class="control-label">CZM Preset:</span>
+      <select id="czm-preset" onchange="onCzmPreset(this.value)">
+        <option value="57.0,85.0" selected>Camarena et al. (2021) Thesis (57 / 85 MPa)</option>
+        <option value="45.0,50.0">AS-4 Treated (45 / 50 MPa)</option>
+        <option value="45.0,52.0">Matrix Shear Yield (45 / 52 MPa)</option>
+        <option value="45.0,37.2">AU-4 SFFT (45 / 37.2 MPa)</option>
+        <option value="45.0,23.4">AU-4 Untreated (45 / 23.4 MPa)</option>
+      </select>
+      <span style="font-size:11px; color:#8b949e;"><i>N</i><sub>int</sub></span>
+      <input type="number" id="nint-input" value="57.0" min="10" max="200" step="1" onchange="onNintCustom(this.value)">
+      <span style="font-size:11px; color:#8b949e;"><i>S</i><sub>int</sub></span>
+      <input type="number" id="sint-input" value="85.0" min="10" max="200" step="1" onchange="onSintCustom(this.value)">
+      <span style="font-size:11px; color:#8b949e;">MPa</span>
+    </div>
+
+    <div class="control-group">
+      <span class="control-label">Scale:</span>
+      <select id="aspect-select" onchange="onAspectModeChange(this.value)">
+        <option value="balanced" selected>1:1 Transverse (Balanced)</option>
+        <option value="slender">Slender Column</option>
+        <option value="data">True 1:1:1 Scale</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <div class="btn-group">
+        <button onclick="setCamera('iso')">3D Iso</button>
+        <button onclick="setCamera('yz')">YZ</button>
+        <button onclick="setCamera('xy')">XY</button>
+        <button onclick="setCamera('xz')">XZ</button>
+        <button onclick="fitToScreen()">Fit</button>
+        <button id="btn-focus" onclick="toggleFocusMode()">Focus</button>
+        <button onclick="toggleFullscreen()">Full</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="canvas-container">
+    <div id="plot-div"></div>
+    <div id="loading-overlay">
+      <div class="spinner"></div>
+      <div id="loading-text">Loading 3D interface data...</div>
+    </div>
+  </div>
+
+  <footer id="app-footer">
+    <div>
+      <span class="dot-red"></span><b>QUADS Onset:</b> <i>d</i><sub>init</sub> &ge; 1.0 |
+      <span class="dot-green"></span><b>Mid-Span Nodes:</b> <i>X</i> = 250 &mu;m |
+      <span>Keys:</span> <code>Space</code> Play/Pause, <code>&larr;/&rarr;</code> Step, <code>R</code> Reset, <code>H</code> Focus, <code>F</code> Fullscreen
+    </div>
+    <div>
+      <b>Suite:</b> <code>Non-Circular 3D (64 Models)</code> | <b>Active Thresholds:</b> <span id="footer-czm"><i>N</i><sub>int</sub> = 57.0 MPa, <i>S</i><sub>int</sub> = 85.0 MPa</span>
+    </div>
+  </footer>
+
+  <script>
+    window.VIEWER_CONFIG = {
+      suite: "non-circular",
+      dataDir: "data/non-circular",
+      defaultArch: "Tril_Tria",
+      defaultConfig: "Z",
+      defaultPhi: 0.5,
+      defaultModelId: "Tril_Tria_Z_P0_5"
+    };
+  </script>
+  <script src="viewer_core.js"></script>
+</body>
+</html>
